@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: ultron-college-assistant
+    runtime: docker
+    plan: starter
+    healthCheckPath: /_stcore/health
+    disk:
+      name: ultron-storage
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ULTRON_STORAGE_DIR
+        value: /var/data
+      - key: ULTRON_DEFAULT_COURSE_NAME
+        value: Generative AI
+      - key: GEMINI_TEXT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_TTS_MODEL
+        value: gemini-3.8-flash-tts
+      - key: GEMINI_STT_MODEL
+        value: gemini-3.5-transcribe
+      - key: GEMINI_TTS_VOICE
+        value: Kore
+      - key: ULTRON_SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ULTRON_ADMIN_EMAIL
+        sync: false
+      - key: ULTRON_ADMIN_PASSWORD
+        sync: false
