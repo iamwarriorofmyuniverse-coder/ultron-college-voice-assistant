@@ -11,6 +11,23 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def _get_env_or_secret(key: str, default: str = "") -> str:
+    """Read setting from OS/.env environment first, falling back to Streamlit secrets if present."""
+    env_val = os.getenv(key)
+    if env_val is not None and env_val.strip() != "":
+        return env_val.strip()
+    try:
+        import streamlit as st
+
+        if key in st.secrets:
+            val = st.secrets[key]
+            if val is not None:
+                return str(val).strip()
+    except Exception:
+        pass
+    return default
+
+
 def _resolve_path(raw_value: str, default_relative: str) -> Path:
     candidate = Path(raw_value.strip() if raw_value else default_relative)
     if candidate.is_absolute():
@@ -19,7 +36,7 @@ def _resolve_path(raw_value: str, default_relative: str) -> Path:
 
 
 def _load_or_create_secret_key(data_dir: Path) -> str:
-    env_secret = os.getenv("ULTRON_SECRET_KEY", "").strip()
+    env_secret = _get_env_or_secret("ULTRON_SECRET_KEY", "")
     if env_secret:
         return env_secret
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -33,57 +50,51 @@ def _load_or_create_secret_key(data_dir: Path) -> str:
     return generated
 
 
-APP_NAME: str = os.getenv("ULTRON_APP_NAME", "ULTRON").strip() or "ULTRON"
+APP_NAME: str = _get_env_or_secret("ULTRON_APP_NAME", "ULTRON") or "ULTRON"
 APP_SUBTITLE: str = "COLLEGE INTELLIGENCE SYSTEM"
-DEFAULT_COURSE_NAME: str = os.getenv("ULTRON_DEFAULT_COURSE_NAME", "Generative AI").strip() or "Generative AI"
+DEFAULT_COURSE_NAME: str = _get_env_or_secret("ULTRON_DEFAULT_COURSE_NAME", "Generative AI") or "Generative AI"
 
 DATA_DIR: Path = BASE_DIR / "data"
-STORAGE_DIR: Path = (
-    _resolve_path(os.getenv("ULTRON_STORAGE_DIR", ""), "data")
-    if os.getenv("ULTRON_STORAGE_DIR", "").strip()
-    else DATA_DIR
-)
+STORAGE_DIR_RAW: str = _get_env_or_secret("ULTRON_STORAGE_DIR", "")
+STORAGE_DIR: Path = _resolve_path(STORAGE_DIR_RAW, "data") if STORAGE_DIR_RAW else DATA_DIR
 BACKUPS_DIR: Path = STORAGE_DIR / "backups"
 EXPORTS_DIR: Path = STORAGE_DIR / "exports"
 ASSETS_DIR: Path = BASE_DIR / "assets"
 
-DB_PATH: Path = (
-    _resolve_path(os.getenv("ULTRON_DB_PATH", ""), "data/ultron.db")
-    if os.getenv("ULTRON_DB_PATH", "").strip()
-    else (STORAGE_DIR / "ultron.db")
-)
+DB_PATH_RAW: str = _get_env_or_secret("ULTRON_DB_PATH", "")
+DB_PATH: Path = _resolve_path(DB_PATH_RAW, "data/ultron.db") if DB_PATH_RAW else (STORAGE_DIR / "ultron.db")
 DEFAULT_WORKBOOK_PATH: Path = _resolve_path(
-    os.getenv("ULTRON_DEFAULT_WORKBOOK", ""),
+    _get_env_or_secret("ULTRON_DEFAULT_WORKBOOK", ""),
     "data/IDM coimbatore_AIDS-A.xlsx",
 )
 
 # Gemini API configuration (never hardcode API keys)
-GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_TEXT_MODEL: str = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite").strip()
-GEMINI_TTS_MODEL: str = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
-GEMINI_STT_MODEL: str = os.getenv("GEMINI_STT_MODEL", "gemini-3.5-transcribe").strip()
-GEMINI_TTS_VOICE: str = os.getenv("GEMINI_TTS_VOICE", "Kore").strip()
+GEMINI_API_KEY: str = _get_env_or_secret("GEMINI_API_KEY", "")
+GEMINI_TEXT_MODEL: str = _get_env_or_secret("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite")
+GEMINI_TTS_MODEL: str = _get_env_or_secret("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
+GEMINI_STT_MODEL: str = _get_env_or_secret("GEMINI_STT_MODEL", "gemini-3.5-transcribe")
+GEMINI_TTS_VOICE: str = _get_env_or_secret("GEMINI_TTS_VOICE", "Kore")
 
 # Security & Session configuration
 SECRET_KEY: str = _load_or_create_secret_key(STORAGE_DIR)
-SESSION_TTL_MINUTES: int = int(os.getenv("ULTRON_SESSION_TTL_MINUTES", "480"))
-OTP_TTL_MINUTES: int = int(os.getenv("ULTRON_OTP_TTL_MINUTES", "15"))
-INVITE_TTL_HOURS: int = int(os.getenv("ULTRON_INVITE_TTL_HOURS", "72"))
-MAX_LOGIN_ATTEMPTS: int = int(os.getenv("ULTRON_MAX_LOGIN_ATTEMPTS", "5"))
-LOCKOUT_MINUTES: int = int(os.getenv("ULTRON_LOCKOUT_MINUTES", "15"))
+SESSION_TTL_MINUTES: int = int(_get_env_or_secret("ULTRON_SESSION_TTL_MINUTES", "480"))
+OTP_TTL_MINUTES: int = int(_get_env_or_secret("ULTRON_OTP_TTL_MINUTES", "15"))
+INVITE_TTL_HOURS: int = int(_get_env_or_secret("ULTRON_INVITE_TTL_HOURS", "72"))
+MAX_LOGIN_ATTEMPTS: int = int(_get_env_or_secret("ULTRON_MAX_LOGIN_ATTEMPTS", "5"))
+LOCKOUT_MINUTES: int = int(_get_env_or_secret("ULTRON_LOCKOUT_MINUTES", "15"))
 
 # Initial Admin Bootstrap configuration
-ADMIN_BOOTSTRAP_EMAIL: str = os.getenv("ULTRON_ADMIN_EMAIL", "").strip().lower()
-ADMIN_BOOTSTRAP_NAME: str = os.getenv("ULTRON_ADMIN_NAME", "System Administrator").strip()
-ADMIN_BOOTSTRAP_PASSWORD: str = os.getenv("ULTRON_ADMIN_PASSWORD", "")
+ADMIN_BOOTSTRAP_EMAIL: str = _get_env_or_secret("ULTRON_ADMIN_EMAIL", "").lower()
+ADMIN_BOOTSTRAP_NAME: str = _get_env_or_secret("ULTRON_ADMIN_NAME", "System Administrator")
+ADMIN_BOOTSTRAP_PASSWORD: str = _get_env_or_secret("ULTRON_ADMIN_PASSWORD", "")
 
 # Optional SMTP configuration
-SMTP_HOST: str = os.getenv("SMTP_HOST", "").strip()
-SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER: str = os.getenv("SMTP_USER", "").strip()
-SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", SMTP_USER).strip()
-SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
+SMTP_HOST: str = _get_env_or_secret("SMTP_HOST", "")
+SMTP_PORT: int = int(_get_env_or_secret("SMTP_PORT", "587"))
+SMTP_USER: str = _get_env_or_secret("SMTP_USER", "")
+SMTP_PASSWORD: str = _get_env_or_secret("SMTP_PASSWORD", "")
+SMTP_FROM_EMAIL: str = _get_env_or_secret("SMTP_FROM_EMAIL", SMTP_USER)
+SMTP_USE_TLS: bool = _get_env_or_secret("SMTP_USE_TLS", "true").lower() in {"1", "true", "yes"}
 
 # Canonical student schema columns & mapping definitions
 CANONICAL_COLUMNS: list[str] = [
