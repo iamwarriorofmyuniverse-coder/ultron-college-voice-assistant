@@ -172,6 +172,25 @@ def test_staff_and_admin_questions_and_followups(tmp_path: Path) -> None:
     )
     assert "Deepika A" in r_search_reg["answer"]
 
+    # Short register suffix (e.g. 'Reg no 22' -> 71052508022 Dharshan C)
+    r_search_short = ai.handle_question(
+        question="What is the name for Reg no 22?",
+        user_context=staff_ctx,
+        session_id=staff_sid,
+    )
+    assert r_search_short["authorized"] is True
+    assert "Dharshan C" in r_search_short["answer"]
+    assert "71052508022" in r_search_short["answer"]
+
+    # Course name as staff
+    r_course_staff = ai.handle_question(
+        question="What is the course name?",
+        user_context=staff_ctx,
+        session_id=staff_sid,
+    )
+    assert r_course_staff["authorized"] is True
+    assert "Generative AI" in r_course_staff["answer"]
+
     r_search_name = ai.handle_question(
         question="Search for a student by name Deepika",
         user_context=staff_ctx,
@@ -239,6 +258,22 @@ def test_live_gemini_nlu_and_voice_pipeline(tmp_path: Path) -> None:
     )
     assert res["authorized"] is True
     assert "40" in res["answer"]
+
+    res_course = ai_live.handle_question(
+        question="What is the course name?",
+        user_context=staff_ctx,
+        session_id="sess-live-gemini",
+    )
+    assert res_course["authorized"] is True
+    assert "Generative AI" in res_course["answer"]
+
+    res_reg22 = ai_live.handle_question(
+        question="What is the name for Reg no 22?",
+        user_context=staff_ctx,
+        session_id="sess-live-gemini",
+    )
+    assert res_reg22["authorized"] is True
+    assert "Dharshan C" in res_reg22["answer"]
 
     tts = TextToSpeechEngine()
     audio_bytes, mime, tts_eng = tts.synthesize_speech("There are 40 student records in B.tech AI and DS.")

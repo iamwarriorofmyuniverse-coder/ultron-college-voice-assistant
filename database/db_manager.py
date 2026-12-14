@@ -188,6 +188,27 @@ class DatabaseManager:
             ).fetchone()
             return _row_to_dict(row)
 
+    def find_students_by_reg_suffix(
+        self,
+        suffix: str,
+        *,
+        allowed_departments: Optional[list[str]] = None,
+    ) -> list[dict[str, Any]]:
+        cleaned = str(suffix or "").strip()
+        if not cleaned:
+            return []
+        escaped = cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = "SELECT * FROM students WHERE is_active = 1 AND UPPER(TRIM(reg_no)) LIKE UPPER(?) ESCAPE '\\'"
+        params: list[Any] = [f"%{escaped}"]
+        if allowed_departments:
+            placeholders = ",".join("?" for _ in allowed_departments)
+            query += f" AND LOWER(TRIM(department)) IN ({placeholders})"
+            params.extend(d.strip().lower() for d in allowed_departments)
+        query += " ORDER BY reg_no ASC"
+        with self.get_connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+            return [_row_to_dict(r) for r in rows if r is not None]
+
     def get_student_by_email(self, email: str) -> Optional[dict[str, Any]]:
         norm = normalize_email(email)
         with self.get_connection() as conn:

@@ -220,6 +220,51 @@ class QueryEngine:
         # Staff / Admin queries
         # ------------------------------------------------------------------
         if plan.intent in {"GET_OWN_PROFILE", "GET_OWN_FIELD"}:
+            if "course_name" in plan.requested_fields:
+                analytics = compute_dataset_analytics(
+                    self.db,
+                    allowed_departments=allowed_depts,
+                    include_emails=decision.can_view_emails,
+                )
+                courses = analytics["course_distribution"]
+                summary = "; ".join(f"{c['Course']} ({c['Count']} students)" for c in courses) or "Generative AI"
+                return {
+                    "ok": True,
+                    "intent": "GET_COURSE_INFO",
+                    "data": {"course_distribution": courses},
+                    "local_answer": f"Recorded course information: {summary}.",
+                    "is_personal": False,
+                }
+            if "department" in plan.requested_fields:
+                analytics = compute_dataset_analytics(
+                    self.db,
+                    allowed_departments=allowed_depts,
+                    include_emails=decision.can_view_emails,
+                )
+                dept_dist = analytics["department_distribution"]
+                parts = [f"{d['Department']}: {d['Count']} students" for d in dept_dist]
+                return {
+                    "ok": True,
+                    "intent": "GET_DEPARTMENT_STATS",
+                    "data": {"department_distribution": dept_dist},
+                    "local_answer": f"Department breakdown: {'; '.join(parts)}. {analytics['department_notice']}",
+                    "is_personal": False,
+                }
+            if "college" in plan.requested_fields:
+                analytics = compute_dataset_analytics(
+                    self.db,
+                    allowed_departments=allowed_depts,
+                    include_emails=decision.can_view_emails,
+                )
+                colleges = analytics["college_distribution"]
+                summary = "; ".join(f"{c['College']} ({c['Count']} students)" for c in colleges) or "No college records found."
+                return {
+                    "ok": True,
+                    "intent": "GET_COLLEGE_INFO",
+                    "data": {"college_distribution": colleges},
+                    "local_answer": f"Recorded college information: {summary}.",
+                    "is_personal": False,
+                }
             return {
                 "ok": True,
                 "intent": plan.intent,
@@ -427,6 +472,41 @@ class QueryEngine:
                     "is_personal": False,
                 }
             student = self.db.get_student_by_reg_no(reg_query)
+            if (not student or not student.get("is_active")) and reg_query.isdigit() and 1 <= len(reg_query) <= 4:
+                candidates: list[dict[str, Any]] = []
+                if len(reg_query) <= 3:
+                    candidates = self.db.find_students_by_reg_suffix(
+                        reg_query.zfill(3),
+                        allowed_departments=allowed_depts,
+                    )
+                if not candidates:
+                    candidates = self.db.find_students_by_reg_suffix(
+                        reg_query,
+                        allowed_departments=allowed_depts,
+                    )
+                if len(candidates) == 1:
+                    student = candidates[0]
+                elif len(candidates) > 1:
+                    formatted_matches = [
+                        _format_student_record(s, include_email=decision.can_view_emails)
+                        for s in candidates
+                    ]
+                    summary_lines = [
+                        f"- **{r['Name']}** (`{r['Reg no']}`) — {r['Department']}"
+                        for r in formatted_matches
+                    ]
+                    return {
+                        "ok": True,
+                        "intent": plan.intent,
+                        "data": {"found": True, "count": len(formatted_matches), "records": formatted_matches},
+                        "table_records": formatted_matches,
+                        "local_answer": (
+                            f"Found {len(formatted_matches)} student(s) whose register number ends with `{reg_query}`:\n\n"
+                            + "\n".join(summary_lines)
+                        ),
+                        "is_personal": False,
+                    }
+
             if not student or not student.get("is_active"):
                 return {
                     "ok": True,

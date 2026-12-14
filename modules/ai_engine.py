@@ -277,12 +277,13 @@ class AIEngine:
             "Rules:\n"
             "- If user asks about attendance, marks, grades, CGPA, GPA, semester, year, fees, admission status, address, phone, or password, "
             "use intent='OUT_OF_SCOPE_OR_UNAVAILABLE' and set unavailable_topic.\n"
-            "- If a user asks about their own profile or own details ('my register number', 'my department', 'my email', 'when does it end', 'my course', 'my college'), "
+            "- If a student asks about their own profile or own details ('my register number', 'my department', 'my email', 'when does it end', 'my course', 'my college'), "
             "use GET_OWN_PROFILE or GET_OWN_FIELD (with requested_fields from the valid column list).\n"
+            "- For staff or admin roles, general queries like 'what is the course name', 'what is the department name', or 'what is the college name' MUST use GET_COURSE_INFO, GET_DEPARTMENT_STATS, or GET_COLLEGE_INFO (NEVER GET_OWN_FIELD).\n"
             "- If user asks about total student count across the whole dataset -> GET_TOTAL_COUNT; unique register numbers -> GET_UNIQUE_REG_COUNT.\n"
             "- If user asks about department count or department name (e.g. 'how many students belong to AIDS', 'how many students are in AIDS', 'show their department') -> GET_DEPARTMENT_STATS (with department_filter set if a department is named).\n"
             "- If user asks for all student names -> LIST_STUDENT_NAMES; all student records/list -> LIST_STUDENT_RECORDS.\n"
-            "- If user searches a specific register number -> SEARCH_STUDENT_BY_REG_NO (set target_reg_no).\n"
+            "- If user searches a specific register number or short roll/reg suffix (e.g. 'Reg no 71052508022' or 'Reg no 22') -> SEARCH_STUDENT_BY_REG_NO (set target_reg_no).\n"
             "- If user searches a specific student name -> SEARCH_STUDENT_BY_NAME (set target_name).\n"
             "- If user asks about duplicates or missing values -> CHECK_DUPLICATES_AND_MISSING.\n"
             "- If user asks about latest Excel import -> GET_LATEST_IMPORT_INFO.\n"
@@ -323,10 +324,23 @@ class AIEngine:
             }:
                 return fallback_plan, "deterministic_guard"
 
+            resolved_intent = parsed.intent if parsed.intent in VALID_INTENTS else fallback_plan.intent
+            resolved_fields = valid_fields or fallback_plan.requested_fields
+
+            # Normalize staff/admin dataset-level field questions away from GET_OWN_FIELD
+            if role in {"staff", "admin"} and resolved_intent in {"GET_OWN_FIELD", "GET_OWN_PROFILE"}:
+                ql = query.lower()
+                if "course_name" in resolved_fields or "course" in ql:
+                    resolved_intent = "GET_COURSE_INFO"
+                elif "department" in resolved_fields or "department" in ql:
+                    resolved_intent = "GET_DEPARTMENT_STATS"
+                elif "college" in resolved_fields or "college" in ql:
+                    resolved_intent = "GET_COLLEGE_INFO"
+
             return (
                 QueryPlan(
-                    intent=parsed.intent if parsed.intent in VALID_INTENTS else fallback_plan.intent,
-                    requested_fields=valid_fields or fallback_plan.requested_fields,
+                    intent=resolved_intent,
+                    requested_fields=resolved_fields,
                     target_reg_no=parsed.target_reg_no or fallback_plan.target_reg_no,
                     target_name=parsed.target_name or fallback_plan.target_name,
                     department_filter=parsed.department_filter or fallback_plan.department_filter,
@@ -383,8 +397,14 @@ class AIEngine:
                 last_assistant_intent = msg.get("intent")
                 break
 
-        # Detect register number literal (e.g. 71052508001)
+        # Detect register number literal (full 7-14 digits, or explicit short 'Reg no 22')
         reg_match = re.search(r"\b(\d{7,14})\b", q)
+        if not reg_match:
+            reg_match = re.search(
+                r"\b(?:reg(?:ister|istration)?\s*(?:no|number)?)\s*(?:is|for|of|:|#)?\s*(\d{1,6})\b",
+                q,
+                re.IGNORECASE,
+            )
         extracted_reg = reg_match.group(1) if reg_match else None
 
         # Admin / Import / Export / Data Quality
