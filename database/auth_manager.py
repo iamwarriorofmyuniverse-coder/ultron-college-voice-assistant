@@ -1110,3 +1110,155 @@ class AuthManager:
                 status="success",
                 details="Session terminated.",
             )
+
+    def get_public_context(
+        self,
+        *,
+        role: str = "staff",
+        student_id: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Return a direct-entry public workspace context without requiring login credentials."""
+        chosen_role = role if role in {"student", "staff", "admin"} else "staff"
+        now_iso = utc_now_iso()
+
+        if chosen_role == "student":
+            students = self.db.list_students(include_inactive=False)
+            selected_student = None
+            if student_id is not None:
+                selected_student = next((s for s in students if int(s["id"]) == int(student_id)), None)
+            if selected_student is None and students:
+                selected_student = students[0]
+
+            if not selected_student:
+                # Fallback to public staff view if no student records exist yet
+                chosen_role = "staff"
+            else:
+                stu_email = normalize_email(selected_student["college_email"])
+                with self.db.get_connection() as conn:
+                    row = conn.execute(
+                        "SELECT * FROM users WHERE student_id = ? OR email = ?",
+                        (int(selected_student["id"]), stu_email),
+                    ).fetchone()
+                    if not row:
+                        cursor = conn.execute(
+                            """
+                            INSERT INTO users (
+                                email, full_name, role, password_hash, student_id,
+                                is_active, email_verified, must_change_password,
+                                failed_attempts, created_at, updated_at
+                            ) VALUES (?, ?, 'student', NULL, ?, 1, 1, 0, 0, ?, ?)
+                            """,
+                            (stu_email, selected_student["name"], int(selected_student["id"]), now_iso, now_iso),
+                        )
+                        user_id = int(cursor.lastrowid)
+                        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+                return {
+                    "session_token": None,
+                    "public_mode": True,
+                    "user": {
+                        "id": row["id"],
+                        "email": row["email"],
+                        "full_name": row["full_name"],
+                        "role": "student",
+                        "student_id": int(selected_student["id"]),
+                        "is_active": True,
+                        "email_verified": True,
+                        "must_change_password": False,
+                        "last_login_at": now_iso,
+                    },
+                    "student_profile": selected_student,
+                    "staff_permissions": None,
+                }
+
+        if chosen_role == "admin":
+            with self.db.get_connection() as conn:
+                row = conn.execute(
+                    "SELECT * FROM users WHERE role = 'admin' AND is_active = 1 ORDER BY id ASC LIMIT 1"
+                ).fetchone()
+                if not row:
+                    cursor = conn.execute(
+                        """
+                        INSERT INTO users (
+                            email, full_name, role, password_hash, student_id,
+                            is_active, email_verified, must_change_password,
+                            failed_attempts, created_at, updated_at
+                        ) VALUES ('admin@cietcbe.edu.in', 'Administrator', 'admin', NULL, NULL, 1, 1, 0, 0, ?, ?)
+                        """,
+                        (now_iso, now_iso),
+                    )
+                    row = conn.execute("SELECT * FROM users WHERE id = ?", (int(cursor.lastrowid),)).fetchone()
+            return {
+                "session_token": None,
+                "public_mode": True,
+                "user": {
+                    "id": row["id"],
+                    "email": row["email"],
+                    "full_name": row["full_name"],
+                    "role": "admin",
+                    "student_id": None,
+                    "is_active": True,
+                    "email_verified": True,
+                    "must_change_password": False,
+                    "last_login_at": now_iso,
+                },
+                "student_profile": None,
+                "staff_permissions": None,
+            }
+
+        # Default: staff public assistant workspace
+        with self.db.get_connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM users WHERE role = 'staff' AND is_active = 1 ORDER BY id ASC LIMIT 1"
+            ).fetchone()
+            if not row:
+                cursor = conn.execute(
+                    """
+                    INSERT INTO users (
+                        email, full_name, role, password_hash, student_id,
+                        is_active, email_verified, must_change_password,
+                        failed_attempts, created_at, updated_at
+                    ) VALUES ('staff@cietcbe.edu.in', 'College Staff', 'staff', NULL, NULL, 1, 1, 0, 0, ?, ?)
+                    """,
+                    (now_iso, now_iso),
+                )
+                staff_id = int(cursor.lastrowid)
+                perms = config.STAFF_PERMISSION_DEFAULTS
+                conn.execute(
+                    """
+                    INSERT INTO staff_permissions (
+                        user_id, can_view_records, can_search_students, can_view_stats,
+                        can_view_emails, can_export_reports, can_use_voice,
+                        allowed_departments, updated_at, updated_by
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, NULL)
+                    """,
+                    (
+                        staff_id,
+                        1 if perms["can_view_records"] else 0,
+                        1 if perms["can_search_students"] else 0,
+                        1 if perms["can_view_stats"] else 0,
+                        1 if perms["can_view_emails"] else 0,
+                        1 if perms["can_export_reports"] else 0,
+                        1 if perms["can_use_voice"] else 0,
+                        now_iso,
+                    ),
+                )
+                row = conn.execute("SELECT * FROM users WHERE id = ?", (staff_id,)).fetchone()
+
+        return {
+            "session_token": None,
+            "public_mode": True,
+            "user": {
+                "id": row["id"],
+                "email": row["email"],
+                "full_name": row["full_name"],
+                "role": "staff",
+                "student_id": None,
+                "is_active": True,
+                "email_verified": True,
+                "must_change_password": False,
+                "last_login_at": now_iso,
+            },
+            "student_profile": None,
+            "staff_permissions": self.get_staff_permissions(int(row["id"])),
+        }

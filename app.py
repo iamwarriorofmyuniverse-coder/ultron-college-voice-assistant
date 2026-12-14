@@ -39,6 +39,15 @@ def main() -> None:
 
     db, auth = _get_services()
 
+    if config.PUBLIC_DIRECT_ACCESS:
+        role = st.session_state.get("ultron_public_role", "staff")
+        student_id = st.session_state.get("ultron_public_student_id")
+        user_context = auth.get_public_context(role=role, student_id=student_id)
+        if "ultron_chat_session_id" not in st.session_state:
+            st.session_state["ultron_chat_session_id"] = f"public-{role}"
+        render_dashboard(db=db, auth=auth, user_context=user_context)
+        return
+
     session_token = st.session_state.get("ultron_session_token")
     user_context = auth.validate_session(session_token)
 

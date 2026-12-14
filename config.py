@@ -53,6 +53,9 @@ def _load_or_create_secret_key(data_dir: Path) -> str:
 APP_NAME: str = _get_env_or_secret("ULTRON_APP_NAME", "ULTRON") or "ULTRON"
 APP_SUBTITLE: str = "COLLEGE INTELLIGENCE SYSTEM"
 DEFAULT_COURSE_NAME: str = _get_env_or_secret("ULTRON_DEFAULT_COURSE_NAME", "Generative AI") or "Generative AI"
+PUBLIC_DIRECT_ACCESS: bool = (
+    _get_env_or_secret("ULTRON_PUBLIC_DIRECT_ACCESS", "true").lower() in {"1", "true", "yes"}
+)
 
 DATA_DIR: Path = BASE_DIR / "data"
 STORAGE_DIR_RAW: str = _get_env_or_secret("ULTRON_STORAGE_DIR", "")

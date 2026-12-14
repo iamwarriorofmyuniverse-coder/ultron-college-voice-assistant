@@ -127,9 +127,13 @@ def render_staff_panel(
 
         st.info(f"{analytics['department_notice']} {analytics['scope_notice']}")
 
-    tab_chat, tab_directory, tab_analytics, tab_account = st.tabs(
-        ["🎙️ ULTRON Assistant", "🔍 Student Directory & Search", "📊 Department & Analytics", "🔐 Account"]
-    )
+    public_mode = bool(user_context.get("public_mode"))
+    tab_titles = ["🎙️ ULTRON Assistant", "🔍 Student Directory & Search", "📊 Department & Analytics"]
+    if not public_mode:
+        tab_titles.append("🔐 Account")
+    tabs = st.tabs(tab_titles)
+    tab_chat, tab_directory, tab_analytics = tabs[0], tabs[1], tabs[2]
+    tab_account = tabs[3] if not public_mode else None
 
     with tab_chat:
         render_chatbot_interface(
@@ -208,24 +212,25 @@ def render_staff_panel(
                 st.plotly_chart(build_college_chart(analytics), width="stretch")
             st.plotly_chart(build_date_distribution_chart(analytics), width="stretch")
 
-    with tab_account:
-        st.markdown("### My Staff Permissions & Password")
-        st.json(perms)
-        with st.form("staff_change_password_form", clear_on_submit=True):
-            cur_pw = st.text_input("Current Password", type="password")
-            new_pw = st.text_input("New Strong Password", type="password")
-            new_pw2 = st.text_input("Confirm New Password", type="password")
-            btn = st.form_submit_button("Update Password")
-        if btn:
-            if new_pw != new_pw2:
-                st.error("New passwords do not match.")
-            else:
-                ok, msg = auth.change_password(
-                    user_id=int(user["id"]),
-                    current_password=cur_pw,
-                    new_password=new_pw,
-                )
-                if ok:
-                    st.success(msg)
+    if tab_account is not None:
+        with tab_account:
+            st.markdown("### My Staff Permissions & Password")
+            st.json(perms)
+            with st.form("staff_change_password_form", clear_on_submit=True):
+                cur_pw = st.text_input("Current Password", type="password")
+                new_pw = st.text_input("New Strong Password", type="password")
+                new_pw2 = st.text_input("Confirm New Password", type="password")
+                btn = st.form_submit_button("Update Password")
+            if btn:
+                if new_pw != new_pw2:
+                    st.error("New passwords do not match.")
                 else:
-                    st.error(msg)
+                    ok, msg = auth.change_password(
+                        user_id=int(user["id"]),
+                        current_password=cur_pw,
+                        new_password=new_pw,
+                    )
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.error(msg)
